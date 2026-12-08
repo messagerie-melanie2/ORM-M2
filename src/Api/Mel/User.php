@@ -939,6 +939,49 @@ class User extends Defaut\User {
   }
 
   /**
+   * Mapping gestionnaires field
+   *
+   * Gestionnaires d'une boite partagée : valeurs "<uid>:G" de mineqmelpartages
+   *
+   * @return array Liste des gestionnaires [['dn', 'uid', 'fullname', 'name', 'email']]
+   */
+  protected function getMapGestionnaires() {
+    if (!$this->getMapIs_partagee() || !isset($this->objectmelanie->dn)) {
+      return [];
+    }
+    $infos = \LibMelanie\Ldap\Ldap::GetUserInfosFromDn($this->objectmelanie->dn, ['mineqmelpartages'], $this->_server);
+    $uids = [];
+    foreach ($infos['mineqmelpartages'] ?? [] as $key => $share) {
+      if ($key !== 'count' && strtoupper(substr($share, -2)) === ':G') {
+        $uids[] = substr($share, 0, -2);
+      }
+    }
+    if (empty($uids)) {
+      return [];
+    }
+    $filter = '(|';
+    foreach ($uids as $uid) {
+      $filter .= '(uid=' . ldap_escape($uid, '', LDAP_ESCAPE_FILTER) . ')';
+    }
+    $filter .= ')';
+    $entries = \LibMelanie\Ldap\Ldap::GetUsersList($filter, ['uid', 'cn', 'displayname', 'mailpr'], $this->_server, count($uids));
+    $gestionnaires = [];
+    foreach ($entries ?? [] as $key => $entry) {
+      if ($key === 'count') {
+        continue;
+      }
+      $gestionnaires[] = [
+        'dn'       => $entry['dn'],
+        'uid'      => $entry['uid'][0] ?? null,
+        'fullname' => $entry['cn'][0] ?? null,
+        'name'     => $entry['displayname'][0] ?? null,
+        'email'    => $entry['mailpr'][0] ?? null,
+      ];
+    }
+    return $gestionnaires;
+  }
+
+  /**
    * Mapping is_mailbox field
    * 
    * @return boolean true s'il s'agit bien d'une boite (valeur par défaut pour la MCE)
